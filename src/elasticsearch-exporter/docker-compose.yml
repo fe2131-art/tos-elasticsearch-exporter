@@ -1,0 +1,323 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Elasticsearch Exporter for
+    # Prometheus
+    # (prometheus-community/
+    # elasticsearch_exporter),
+    # packaged unmodified from
+    # the Prometheus Community
+    # Docker Hub image
+    # prometheuscommunity/
+    # elasticsearch-exporter,
+    # version-pinned to the
+    # v1.11.0 tag for amd64 and
+    # arm64 (verified from the
+    # Docker Hub API), not
+    # latest. The tag was pushed
+    # in the same minute as the
+    # upstream v1.11.0 GitHub
+    # release, the image
+    # maintainer label is the
+    # Prometheus Authors, and
+    # the binary reports
+    # version 1.11.0 (verified
+    # live). Licence:
+    # Apache-2.0 (upstream
+    # LICENSE bundled verbatim
+    # as upstream-LICENSE.txt);
+    # Elasticsearch, OpenSearch
+    # and Prometheus are
+    # trademarks of their
+    # respective owners.
+    # It exports Elasticsearch
+    # and OpenSearch cluster
+    # metrics as Prometheus
+    # metrics at /metrics, in
+    # one container on this one
+    # port, and also answers
+    # multi-target
+    # /probe?target=<url>
+    # queries. It fetches fresh
+    # stats from the cluster on
+    # every scrape (verified
+    # live against an
+    # unreachable target:
+    # /metrics still answers
+    # 200 with
+    # elasticsearch_clusterinfo
+    # _up 0).
+    image: prometheuscommunity/elasticsearch-exporter:v1.11.0
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # The TOS data folder is
+    # mounted at /data. On
+    # first start the wrapper
+    # seeds es_uri.txt,
+    # es_auth.txt,
+    # elasticsearch_exporter
+    # .yml and web.yml into it,
+    # mode 600, and never
+    # overwrites them
+    # afterwards. Edit
+    # es_uri.txt with the NAS
+    # file manager to point at
+    # your Elasticsearch or
+    # OpenSearch node (seeded
+    # as http://127.0.0.1:9200
+    # with no credentials),
+    # put ES_USERNAME and
+    # ES_PASSWORD, or
+    # ES_API_KEY, in
+    # es_auth.txt if the
+    # cluster needs
+    # authentication, then
+    # restart the app. Never
+    # put a password in
+    # es_uri.txt. Until a
+    # reachable cluster is
+    # configured, /metrics
+    # answers but reports the
+    # cluster as down, and
+    # startup can take about
+    # 10 seconds while the
+    # first cluster call times
+    # out (verified live).
+    # Privacy: the config
+    # files may contain your
+    # cluster credentials;
+    # anyone who can read the
+    # app data folder can read
+    # them, so keep the folder
+    # private. Deleting the
+    # app data folder deletes
+    # the configuration.
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/data
+    # HTTP port only (9114
+    # inside the container,
+    # the exporter's own port)
+    # at <NAS>:18695: landing
+    # page at /, cluster
+    # metrics at /metrics,
+    # multi-target probe at
+    # /probe. By default there
+    # is NO authentication and
+    # the HTTP is
+    # unencrypted: anyone who
+    # can reach this port can
+    # read your cluster
+    # metrics and can use
+    # /probe to make this NAS
+    # query arbitrary
+    # Elasticsearch/OpenSearch
+    # URLs, with any
+    # auth_module credentials
+    # configured in
+    # elasticsearch_exporter
+    # .yml. Trusted LAN only,
+    # never expose it to the
+    # internet (see the .lang,
+    # disclosed in all 26
+    # languages); optionally
+    # add a bcrypt basic-auth
+    # user in web.yml. This is
+    # the only published port.
+    ports:
+      - "18695:9114"
+    # Only the timezone and a
+    # loopback proxy bypass
+    # are set. No credential
+    # is packaged; the target
+    # and any credentials come
+    # from the seeded files
+    # in the data folder.
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - no_proxy=127.0.0.1,localhost
+    # user: "0:0" is
+    # DELIBERATE for the start
+    # wrapper only, same shape
+    # as PostgreSQL Exporter:
+    # the wrapper must seed
+    # the config files into
+    # the TOS data folder and
+    # chown that folder to uid
+    # 65534, then it drops
+    # privileges with setpriv
+    # (present in the image,
+    # verified) and the
+    # exporter itself runs as
+    # the unprivileged nobody
+    # user uid/gid 65534,
+    # which is also the
+    # image's own USER. No
+    # privileged mode, host
+    # networking or device
+    # access is needed (9114
+    # is above the privileged
+    # port range). This
+    # root-start reason is
+    # disclosed in the .lang
+    # in all 26 languages and
+    # in the submission
+    # Remarks.
+    user: "0:0"
+    # No fixed default
+    # credential protects this
+    # app and none is
+    # packaged: by default
+    # the exporter runs
+    # WITHOUT authentication
+    # (the seeded web.yml has
+    # no users), disclosed
+    # strongly in all 26
+    # languages: trusted LAN
+    # only, never expose it
+    # to the internet. The
+    # seeded es_uri.txt target
+    # carries no credentials.
+    # Third-party API
+    # disclosure: on every
+    # scrape the exporter
+    # sends HTTP(S) requests
+    # to the Elasticsearch or
+    # OpenSearch node in
+    # es_uri.txt, and to any
+    # /probe target, including
+    # the credentials from
+    # es_auth.txt or an
+    # auth_module when
+    # configured; cluster,
+    # node and index names
+    # from the responses
+    # appear in /metrics. It
+    # makes no other
+    # third-party API calls
+    # and sends no analytics
+    # or telemetry. This is
+    # disclosed in the .lang
+    # in all 26 languages.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mkdir -p /data
+        if [ ! -f /data/es_uri.txt ]; then
+          cat > /data/es_uri.txt <<'EOF'
+        http://127.0.0.1:9200
+        EOF
+          chmod 600 /data/es_uri.txt
+        fi
+        if [ ! -f /data/es_auth.txt ]; then
+          cat > /data/es_auth.txt <<'EOF'
+        # Credentials for the cluster in es_uri.txt.
+        # Fill in ONE of the two options, then restart
+        # the app. Leave both empty for a cluster
+        # without authentication. Never put a password
+        # in es_uri.txt instead.
+        # Option 1: username and password
+        ES_USERNAME=
+        ES_PASSWORD=
+        # Option 2: API key (base64)
+        ES_API_KEY=
+        # WARNING: the exporter itself has NO
+        # authentication by default. Anyone who can
+        # reach the port can read /metrics and use
+        # /probe to query arbitrary clusters. Trusted
+        # LAN only, never expose it to the internet.
+        # See web.yml to add basic auth.
+        EOF
+          chmod 600 /data/es_auth.txt
+        fi
+        if [ ! -f /data/elasticsearch_exporter.yml ]; then
+          cat > /data/elasticsearch_exporter.yml <<'EOF'
+        # Multi-target /probe auth modules. The default
+        # target comes from es_uri.txt and es_auth.txt
+        # in this folder. For
+        # /probe?target=<url>&auth_module=foo you may
+        # define preset credentials here, e.g.:
+        # auth_modules:
+        #   foo:
+        #     type: userpass
+        #     userpass:
+        #       username: metrics
+        #       password: "CHANGE_ME"
+        #   bar:
+        #     type: apikey
+        #     apikey: "CHANGE_ME"
+        # Anyone who can reach the port can use these
+        # modules via /probe. Trusted LAN only.
+        # Docs: https://github.com/prometheus-community/elasticsearch_exporter
+        auth_modules: {}
+        EOF
+          chmod 600 /data/elasticsearch_exporter.yml
+        fi
+        if [ ! -f /data/web.yml ]; then
+          cat > /data/web.yml <<'EOF'
+        # Web server config (exporter-toolkit). No users
+        # are configured, so there is NO authentication:
+        # anyone who can reach the port can read
+        # /metrics and use /probe. Trusted LAN only,
+        # never expose it to the internet. To require
+        # basic auth, add a bcrypt password hash
+        # (generate it outside the NAS, e.g. with
+        # htpasswd -nBC 10 "") like:
+        # basic_auth_users:
+        #   admin: "$2y$10$...."
+        EOF
+          chmod 600 /data/web.yml
+        fi
+        chown -R 65534:65534 /data
+        ES_URI=$(head -n 1 /data/es_uri.txt | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+        while IFS= read -r line || [ -n "$line" ]; do
+          case "$line" in
+            ES_USERNAME=*) ES_USERNAME=${line#ES_USERNAME=} ;;
+            ES_PASSWORD=*) ES_PASSWORD=${line#ES_PASSWORD=} ;;
+            ES_API_KEY=*) ES_API_KEY=${line#ES_API_KEY=} ;;
+          esac
+        done < /data/es_auth.txt
+        if [ -n "${ES_USERNAME:-}" ]; then export ES_USERNAME; fi
+        if [ -n "${ES_PASSWORD:-}" ]; then export ES_PASSWORD; fi
+        if [ -n "${ES_API_KEY:-}" ]; then export ES_API_KEY; fi
+        if [ -n "$ES_URI" ]; then
+          exec setpriv --reuid=65534 --regid=65534 --clear-groups /bin/elasticsearch_exporter --es.uri="$ES_URI" --config.file=/data/elasticsearch_exporter.yml --web.config.file=/data/web.yml --web.listen-address=:9114
+        else
+          exec setpriv --reuid=65534 --regid=65534 --clear-groups /bin/elasticsearch_exporter --config.file=/data/elasticsearch_exporter.yml --web.config.file=/data/web.yml --web.listen-address=:9114
+        fi
+    # Healthcheck sends a
+    # plain HTTP request to
+    # the landing page with
+    # BusyBox nc (present in
+    # the image, verified) and
+    # requires an HTTP
+    # response line, so it
+    # passes when the exporter
+    # serves (200, or 401 with
+    # basic auth in web.yml)
+    # and fails when nothing
+    # listens. It does not
+    # require the cluster to
+    # be reachable; cluster
+    # reachability is reported
+    # by
+    # elasticsearch_clusterinfo
+    # _up in /metrics.
+    # start_period covers the
+    # roughly 10 second first
+    # cluster call when the
+    # target is unreachable
+    # (verified live).
+    healthcheck:
+      test: ["CMD", "/bin/sh", "-c", "printf 'GET / HTTP/1.0\\r\\n\\r\\n' | nc -w 5 127.0.0.1 9114 | head -n 1 | grep -q '^HTTP/'"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+x-app-meta:
+  web:
+    port: 18695
+    protocol: http
