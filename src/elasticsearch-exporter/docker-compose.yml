@@ -136,34 +136,15 @@ services:
     environment:
       - TZ=${TZ:-Asia/Shanghai}
       - no_proxy=127.0.0.1,localhost
-    # user: "0:0" is
-    # DELIBERATE for the start
-    # wrapper only, same shape
-    # as PostgreSQL Exporter:
-    # the wrapper must seed
-    # the config files into
-    # the TOS data folder and
-    # chown that folder to uid
-    # 65534, then it drops
-    # privileges with setpriv
-    # (present in the image,
-    # verified) and the
-    # exporter itself runs as
-    # the unprivileged nobody
-    # user uid/gid 65534,
-    # which is also the
-    # image's own USER. No
-    # privileged mode, host
-    # networking or device
-    # access is needed (9114
-    # is above the privileged
-    # port range). This
-    # root-start reason is
-    # disclosed in the .lang
-    # in all 26 languages and
-    # in the submission
-    # Remarks.
-    user: "0:0"
+    # Non-root: the container runs as the unprivileged nobody
+    # user uid/gid 65534, which is also the image's own USER.
+    # The start wrapper only seeds the config files into the
+    # TOS data folder, which the installer already owns to
+    # this user, and runs the exporter as nobody with setpriv
+    # --keep-groups (present in the image, verified). No
+    # privileged mode, host networking or device access is
+    # needed (9114 is above the privileged port range).
+    user: "65534:65534"
     # No fixed default
     # credential protects this
     # app and none is
@@ -266,14 +247,14 @@ services:
         # (generate it outside the NAS, e.g. with
         # htpasswd -nBC 10 "") like:
         # basic_auth_users:
-        #   admin: "$2y$10$...."
+        #   admin: "$$2y$$10$$...."
         EOF
           chmod 600 /data/web.yml
         fi
         chown -R 65534:65534 /data
         ES_URI=$(head -n 1 /data/es_uri.txt | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
-        while IFS= read -r line || [ -n "$line" ]; do
-          case "$line" in
+        while IFS= read -r line || [ -n "$$line" ]; do
+          case "$$line" in
             ES_USERNAME=*) ES_USERNAME=${line#ES_USERNAME=} ;;
             ES_PASSWORD=*) ES_PASSWORD=${line#ES_PASSWORD=} ;;
             ES_API_KEY=*) ES_API_KEY=${line#ES_API_KEY=} ;;
@@ -282,10 +263,10 @@ services:
         if [ -n "${ES_USERNAME:-}" ]; then export ES_USERNAME; fi
         if [ -n "${ES_PASSWORD:-}" ]; then export ES_PASSWORD; fi
         if [ -n "${ES_API_KEY:-}" ]; then export ES_API_KEY; fi
-        if [ -n "$ES_URI" ]; then
-          exec setpriv --reuid=65534 --regid=65534 --clear-groups /bin/elasticsearch_exporter --es.uri="$ES_URI" --config.file=/data/elasticsearch_exporter.yml --web.config.file=/data/web.yml --web.listen-address=:9114
+        if [ -n "$$ES_URI" ]; then
+          exec setpriv --reuid=65534 --regid=65534 --keep-groups /bin/elasticsearch_exporter --es.uri="$$ES_URI" --config.file=/data/elasticsearch_exporter.yml --web.config.file=/data/web.yml --web.listen-address=:9114
         else
-          exec setpriv --reuid=65534 --regid=65534 --clear-groups /bin/elasticsearch_exporter --config.file=/data/elasticsearch_exporter.yml --web.config.file=/data/web.yml --web.listen-address=:9114
+          exec setpriv --reuid=65534 --regid=65534 --keep-groups /bin/elasticsearch_exporter --config.file=/data/elasticsearch_exporter.yml --web.config.file=/data/web.yml --web.listen-address=:9114
         fi
     # Healthcheck sends a
     # plain HTTP request to
